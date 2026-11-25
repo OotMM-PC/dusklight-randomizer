@@ -214,7 +214,7 @@ namespace randomizer::seedgen::config
             else if (preferenceName == PLANDOMIZER_PATH)
             {
                 const auto& plandomizerPath = preferenceNode.second.as<std::string>();
-                this->_plandomizerPath = plandomizerPath;
+                this->_plandomizerPath = Utility::fromUtf8String(plandomizerPath);
             }
         }
 
@@ -324,7 +324,8 @@ namespace randomizer::seedgen::config
         YAML::Node out;
         for (auto& settings : this->_settingsList)
         {
-            out[PLANDOMIZER_PATH] = this->_plandomizerPath.generic_string();
+            const std::u8string plandomizerPath = this->_plandomizerPath.generic_u8string();
+            out[PLANDOMIZER_PATH] = std::string(plandomizerPath.begin(), plandomizerPath.end());
             for (auto& [settingName, setting] : settings.GetMap())
             {
                 if (setting.GetInfo()->GetType() == settings::Type::PREFERENCE)
@@ -615,7 +616,7 @@ namespace randomizer::seedgen::config
             auto retVal = utility::file::GetContents(config.GetPlandomizerPath(), plandomizerContents);
             if (!ignoreInvalidPlandomizer && retVal != 0)
             {
-                LOG_TO_ERROR("Could not read plandomizer file at \"" + config.GetPlandomizerPath().generic_string() + "\"");
+                LOG_TO_ERROR("Could not read plandomizer file at \"" + Utility::toUtf8String(config.GetPlandomizerPath()) + "\"");
                 return 1;
             }
             hashStr += plandomizerContents;

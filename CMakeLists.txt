@@ -94,6 +94,7 @@ set(RANDOMIZER_SOURCES
         src/session.cpp
         src/hooks.cpp
         src/item.cpp
+        src/ootmm.cpp
         src/ui/config_store.cpp
         src/ui/rando_seed_generation.cpp
         src/ui/rando_config.cpp
@@ -169,7 +170,7 @@ add_mod(randomizer
     BUNDLE
 )
 
-target_link_libraries(randomizer PRIVATE yaml-cpp::yaml-cpp base64pp randomizer_embeds)
+target_link_libraries(randomizer PRIVATE yaml-cpp::yaml-cpp base64pp randomizer_embeds nlohmann_json::nlohmann_json)
 
 string(LENGTH "${CMAKE_CURRENT_SOURCE_DIR}/" RANDOMIZER_SOURCE_PATH_SIZE)
 target_compile_definitions(randomizer PRIVATE

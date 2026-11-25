@@ -322,5 +322,6 @@ u32 getStageObjCRC32(u8* data, size_t size);
  * Returns true if generation was successful, false otherwise.
  */
 bool GenerateAndWriteSeed();
+std::optional<std::string> GenerateExternalSeed(const std::string& hash, const std::filesystem::path& checkMapPath);
 
 #endif  // DUSK_RANDOMIZER_CONTEXT_HPP

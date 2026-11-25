@@ -1,0 +1,295 @@
+#include "ootmm.hpp"
+
+#include "paths.hpp"
+#include "randomizer_context.hpp"
+#include "session.hpp"
+#include "stages.h"
+#include "tools.h"
+
+#include "../generator/logic/world.hpp"
+#include "../generator/seedgen/config.hpp"
+#include "../generator/utility/path.hpp"
+#include "../generator/utility/yaml.hpp"
+
+#include <mods/svc/log.hpp>
+
+#include "d/d_com_inf_game.h"
+
+#include <nlohmann/json.hpp>
+
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
+#include <iterator>
+#include <string_view>
+#include <unordered_map>
+#include <unordered_set>
+
+namespace randomizer::ootmm {
+namespace {
+
+constexpr const char* kCheckMapName = "ootmm-checks.json";
+constexpr const char* kTrapsKey = "OoTMM Traps";
+constexpr const char* kErrorName = "ootmm-seed-error.txt";
+constexpr const char* kPendingName = "ootmm-seed-pending";
+
+enum class State {
+    Idle,
+    Pending,
+    NeedsGeneration,
+    Ready,
+    Failed,
+};
+
+State s_state = State::Idle;
+std::string s_hash;
+std::filesystem::path s_plandoPath;
+
+std::unordered_map<std::string, std::string> s_checkLocations;
+std::unordered_set<std::string> s_trapLocations;
+int s_pendingFoolishSkips = 0;
+
+std::string stage_name(const YAML::Node& node, const char* key) {
+    const int stage = node[key].as<int>();
+    if (stage < 0 || stage >= static_cast<int>(std::size(allStages))) {
+        throw std::runtime_error("Stage index " + std::to_string(stage) + " is out of range");
+    }
+    return allStages[stage];
+}
+
+std::string ook_wildcard() {
+    return std::string("freestanding:") + allStages[Ook] + ":*";
+}
+
+template <typename Fn>
+void for_each_entry(const YAML::Node& metadata, const char* key, Fn&& fn) {
+    if (const auto entries = metadata[key]) {
+        for (const auto& node : entries) {
+            fn(node);
+        }
+    }
+}
+
+std::unordered_map<std::string, std::string> collect_check_names(logic::world::World* world) {
+    std::unordered_map<std::string, std::string> result;
+    for (const auto& location : world->GetAllLocations()) {
+        const auto& metadata = location->GetMetadata();
+        const std::string name = location->GetName();
+        auto add = [&](std::string checkName) {
+            const auto [it, inserted] = result.emplace(std::move(checkName), name);
+            if (!inserted && it->second != name) {
+                throw std::runtime_error("Check " + it->first + " belongs to both " + it->second + " and " + name);
+            }
+        };
+        if (!metadata.IsMap()) {
+            continue;
+        }
+        for_each_entry(metadata, "Chest", [&](const YAML::Node& node) {
+            add("chest:" + stage_name(node, "Stage") + ":" + std::to_string(node["Tbox Id"].as<int>()));
+        });
+        for_each_entry(metadata, "Poe", [&](const YAML::Node& node) {
+            add("poe:" + stage_name(node, "Stage") + ":" + std::to_string(node["Flag"].as<int>()));
+        });
+        for_each_entry(metadata, "Freestanding Item", [&](const YAML::Node& node) {
+            const int flag = node["Flag"].as<int>();
+            add("freestanding:" + stage_name(node, "Stage") + ":" + std::to_string(flag));
+            if (flag == 0x9F) {
+                add("boss:" + stage_name(node, "Stage"));
+            }
+        });
+        for_each_entry(metadata, "Bug Reward", [&](const YAML::Node& node) {
+            add("bug:" + std::to_string(node["Item Id"].as<int>()));
+        });
+        for_each_entry(metadata, "Sky Character", [&](const YAML::Node& node) {
+            add("sky:" + stage_name(node, "Stage") + ":" + std::to_string(node["Room"].as<int>()));
+        });
+        for_each_entry(metadata, "Golden Wolf", [&](const YAML::Node& node) {
+            add("golden_wolf:" + std::to_string(node["Flag"].as<int>()));
+        });
+        for_each_entry(metadata, "Shop", [&](const YAML::Node& node) {
+            add("shop:" + stage_name(node, "Stage") + ":" + std::to_string(node["Room"].as<int>()) + ":" +
+                std::to_string(node["Item"].as<int>()));
+        });
+        for_each_entry(metadata, "Name Lookup", [&](const YAML::Node& node) {
+            add(nameLookupOverride(node.as<std::string>()));
+        });
+        if (name == "Forest Temple Gale Boomerang") {
+            add(ook_wildcard());
+        }
+    }
+    return result;
+}
+
+const std::string* find_location(const char* checkName) {
+    if (checkName == nullptr) {
+        return nullptr;
+    }
+    if (const auto it = s_checkLocations.find(checkName); it != s_checkLocations.end()) {
+        return &it->second;
+    }
+    const std::string prefix = std::string("freestanding:") + allStages[Ook] + ":";
+    if (std::strncmp(checkName, prefix.c_str(), prefix.size()) == 0) {
+        if (const auto it = s_checkLocations.find(ook_wildcard()); it != s_checkLocations.end()) {
+            return &it->second;
+        }
+    }
+    return nullptr;
+}
+
+void load_check_map(const std::filesystem::path& path) {
+    s_checkLocations.clear();
+    std::ifstream file(path, std::ios::binary);
+    if (!file.is_open()) {
+        throw std::runtime_error("Could not open " + Utility::toUtf8String(path));
+    }
+    const nlohmann::json map = nlohmann::json::parse(file);
+    for (const auto& [checkName, location] : map.items()) {
+        s_checkLocations.emplace(checkName, location.get<std::string>());
+    }
+}
+
+void write_marker(const std::filesystem::path& path, const std::string& text) {
+    std::ofstream file(path, std::ios::binary | std::ios::trunc);
+    file << text << '\n';
+    if (!file) {
+        mods::log::error("could not write {}", Utility::toUtf8String(path));
+    }
+}
+
+void load_traps(const std::filesystem::path& plandoPath) {
+    s_trapLocations.clear();
+    const auto plando = LoadYAML(plandoPath);
+    for (const auto& node : plando[kTrapsKey]) {
+        s_trapLocations.insert(node.first.as<std::string>());
+    }
+}
+
+std::optional<std::string> read_seed_identity(const std::filesystem::path& dir) {
+    seedgen::config::Config config;
+    try {
+        config.LoadFromFile(dir / "settings.yaml", dir / "preferences.yaml", false, false);
+        config.SetPermalink(config.GetPermalink());
+        if (seedgen::config::SeedRNG(config, true, false) != 0) {
+            return "could not read the OoTMM placements at " + Utility::toUtf8String(config.GetPlandomizerPath());
+        }
+    } catch (const std::exception& e) {
+        return std::string("could not read the OoTMM seed settings: ") + e.what();
+    }
+    s_hash = config.GetHash();
+    s_plandoPath = config.GetPlandomizerPath();
+    return std::nullopt;
+}
+
+bool seed_cached(const std::filesystem::path& seedDir) {
+    std::error_code ec;
+    return std::filesystem::exists(seedDir / "seed.dat", ec) && std::filesystem::exists(seedDir / kCheckMapName, ec);
+}
+
+std::optional<std::string> finish_seed(const std::filesystem::path& dir, const std::filesystem::path& seedDir) {
+    try {
+        load_check_map(seedDir / kCheckMapName);
+        load_traps(s_plandoPath);
+    } catch (const std::exception& e) {
+        return std::string("could not load the OoTMM check map: ") + e.what();
+    }
+    std::error_code copyError;
+    std::filesystem::copy_file(seedDir / kCheckMapName, dir / kCheckMapName,
+        std::filesystem::copy_options::overwrite_existing, copyError);
+    if (copyError) {
+        return "could not publish the OoTMM check map: " + copyError.message();
+    }
+    return std::nullopt;
+}
+
+}  // namespace
+
+bool Active() {
+    const char* value = std::getenv("OOTMM_TP_DATA");
+    return value != nullptr && *value != '\0';
+}
+
+void WriteCheckMap(logic::world::World* world, const std::filesystem::path& path) {
+    nlohmann::json map = nlohmann::json::object();
+    for (const auto& [checkName, location] : collect_check_names(world)) {
+        map[checkName] = location;
+    }
+    std::filesystem::create_directories(path.parent_path());
+    std::ofstream file(path, std::ios::binary | std::ios::trunc);
+    file << map.dump() << '\n';
+    if (!file) {
+        throw std::runtime_error("Could not write " + Utility::toUtf8String(path));
+    }
+}
+
+void StartSeedPreparation() {
+    if (s_state == State::Idle) {
+        s_state = State::Pending;
+    }
+}
+
+void UpdateSeedPreparation() {
+    if (s_state != State::Pending && s_state != State::NeedsGeneration) {
+        return;
+    }
+    const auto dir = paths::GetRandomizerPath();
+    std::optional<std::string> error;
+    if (s_state == State::Pending) {
+        write_marker(dir / kPendingName, "preparing");
+        error = read_seed_identity(dir);
+        if (!error) {
+            s_state = State::NeedsGeneration;
+        }
+    }
+    const auto seedDir = dir / "seeds" / s_hash;
+    if (!error && !seed_cached(seedDir)) {
+        if (dComIfGp_getFontArchive() == nullptr || !session::preloadFinished()) {
+            return;
+        }
+        if (auto generationError = GenerateExternalSeed(s_hash, seedDir / kCheckMapName)) {
+            error = "could not build the Twilight Princess seed: " + *generationError;
+        }
+    }
+    if (!error) {
+        error = finish_seed(dir, seedDir);
+    }
+    std::error_code ec;
+    if (error) {
+        mods::log::error("{}", *error);
+        write_marker(dir / kErrorName, *error);
+        std::filesystem::remove(dir / kPendingName, ec);
+        s_state = State::Failed;
+        return;
+    }
+    std::filesystem::remove(dir / kPendingName, ec);
+    s_state = State::Ready;
+}
+
+std::string PreparedHash() {
+    return s_state == State::Ready ? s_hash : std::string{};
+}
+
+bool IsTrapCheck(const char* checkName) {
+    if (s_state != State::Ready) {
+        return false;
+    }
+    const auto* location = find_location(checkName);
+    return location != nullptr && s_trapLocations.contains(*location);
+}
+
+void SuppressFoolishItem() {
+    if (g_randomizerState.mFoolishItemCount > 0) {
+        --g_randomizerState.mFoolishItemCount;
+    } else {
+        ++s_pendingFoolishSkips;
+    }
+}
+
+bool ConsumeFoolishSuppression() {
+    if (s_pendingFoolishSkips == 0) {
+        return false;
+    }
+    --s_pendingFoolishSkips;
+    return true;
+}
+
+}  // namespace randomizer::ootmm

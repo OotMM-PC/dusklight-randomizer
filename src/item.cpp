@@ -6,6 +6,7 @@
 
 #include "flags.h"
 #include "item_ids.h"
+#include "ootmm.hpp"
 #include "randomizer_context.hpp"
 #include "stages.h"
 #include "tools.h"
@@ -13,6 +14,9 @@
 
 namespace {
 void item_func_FOOLISH_ITEM() {
+    if (randomizer::ootmm::ConsumeFoolishSuppression()) {
+        return;
+    }
     // Failsafe: Make sure the count does not somehow exceed 100
     if (g_randomizerState.mFoolishItemCount < 100)
     {

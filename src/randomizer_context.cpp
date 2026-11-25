@@ -1,4 +1,5 @@
 #include "randomizer_context.hpp"
+#include "ootmm.hpp"
 
 #include "session.hpp"
 #include "paths.hpp"
@@ -1859,7 +1860,8 @@ RandomizerContext WriteSeedData(randomizer::logic::world::World* world) {
 static void DeleteFailedGenerationFiles(randomizer::Randomizer& rando) {
     // If the hash is empty, then we never generated any files
     if (!rando.GetConfig().GetHash().empty()) {
-        std::filesystem::remove_all(rando.GetSeedOutputPath());
+        std::error_code ec;
+        std::filesystem::remove_all(rando.GetSeedOutputPath(), ec);
     }
 }
 
@@ -1897,4 +1899,34 @@ bool GenerateAndWriteSeed() {
     randomizer::ui::UpdateGenerationStatusMsg(
         fmt::format("Seed generated! Hash: {}", randoData.mHash));
     return true;
+}
+
+std::optional<std::string> GenerateExternalSeed(const std::string& hash, const std::filesystem::path& checkMapPath) {
+    auto r = randomizer::Randomizer{::randomizer::paths::GetRandomizerPath()};
+    r.SetExternalPlacement(true);
+
+    if (auto generationResult = r.Generate(); generationResult.has_value()) {
+        DeleteFailedGenerationFiles(r);
+        return generationResult;
+    }
+    if (r.GetConfig().GetHash() != hash) {
+        DeleteFailedGenerationFiles(r);
+        return fmt::format("generated hash {} differs from the expected {}", r.GetConfig().GetHash(), hash);
+    }
+
+    RandomizerContext randoData{};
+    try {
+        randoData = WriteSeedData(r.GetWorld());
+        randomizer::ootmm::WriteCheckMap(r.GetWorld(), checkMapPath);
+    } catch (const std::exception& e) {
+        DeleteFailedGenerationFiles(r);
+        return std::string(e.what());
+    }
+
+    randoData.mHash = hash;
+    if (auto writeToFileResult = randoData.WriteToFile(); writeToFileResult.has_value()) {
+        DeleteFailedGenerationFiles(r);
+        return writeToFileResult;
+    }
+    return std::nullopt;
 }

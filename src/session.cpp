@@ -4,6 +4,7 @@
 
 #include "randomizer_context.hpp"
 #include "hooks.hpp"
+#include "ootmm.hpp"
 #include "ui/ui.hpp"
 #include "ui/rando_config.hpp"
 #include "flags.h"
@@ -25,6 +26,7 @@
 #include <cstring>
 #include <optional>
 #include <string_view>
+#include <atomic>
 #include <thread>
 
 namespace randomizer::session {
@@ -186,6 +188,10 @@ bool resolve_check(ModContext*, const ItemCheckInfo* info, ItemCheckResolution* 
 void observe_give(ModContext*, const ItemGiveInfo* info, void*) {
     if (info->check_name == nullptr) {
         return;
+    }
+
+    if (ootmm::IsTrapCheck(info->check_name)) {
+        ootmm::SuppressFoolishItem();
     }
 
     auto& ctx = randomizer_GetContext();
@@ -386,7 +392,7 @@ void registerStageEdits() {
 }
 
 ModResult onNewSave(void*, ModError*) {
-    const std::string hash = g_pending_seed_hash;
+    const std::string hash = ootmm::Active() ? ootmm::PreparedHash() : g_pending_seed_hash;
     if (hash.empty())
         return MOD_ERROR;
 
@@ -431,6 +437,12 @@ void onSaveWritten(ModContext*, uint32_t, void*) {
     saveAncientDocumentNum();
 }
 
+static std::atomic<bool> s_preloadFinished = false;
+
+bool preloadFinished() {
+    return s_preloadFinished.load();
+}
+
 void preLoadRandomizerData() {
     // Load text database now so that we don't hitch when opening up the item wheel the first time
     getTextDatabase();
@@ -440,6 +452,7 @@ void preLoadRandomizerData() {
 
     // Load the excluded locations catalog for the excluded locations menu
     ui::load_excluded_locations();
+    s_preloadFinished.store(true);
 }
 
 TextureReplacementHandle logoTexHandle{};
@@ -474,6 +487,10 @@ ModResult onGameModeActivated(void*, ModError* error) {
     // Preload certain data to prevent hitching that would happen if loading the data as necessary
     std::thread preLoadDataThread{preLoadRandomizerData};
     preLoadDataThread.detach();
+
+    if (ootmm::Active()) {
+        ootmm::StartSeedPreparation();
+    }
 
     mods::log::info("randomizer game mode activated");
     return MOD_OK;
@@ -536,6 +553,9 @@ ModResult initialize(const ServiceManager& services) {
 }
 
 void update() {
+    if (ootmm::Active()) {
+        ootmm::UpdateSeedPreparation();
+    }
     if (!g_randomizerState.mInitialized) {
         g_randomizerState._create();
     }

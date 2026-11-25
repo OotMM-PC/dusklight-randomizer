@@ -22,6 +22,7 @@ namespace randomizer
         void GenerateTrackerWorld();
 
         auto& GetConfig() { return this->_config; }
+        void SetExternalPlacement(bool external) { this->_externalPlacement = external; }
         auto& GetWorlds() { return this->_worlds; }
         /**
          * @param worldId
@@ -56,5 +57,6 @@ namespace randomizer
         std::list<std::list<logic::entrance::Entrance*>> _entranceSpheres{};
 
         std::filesystem::path _baseOutputPath{};
+        bool _externalPlacement{};
     };
 } // namespace randomizer

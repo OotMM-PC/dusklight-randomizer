@@ -161,7 +161,28 @@ namespace randomizer
 
         UPDATE_PROGRESS_PERCENT(60.0);
         UPDATE_STATUS_MESSAGE("Filling Worlds...");
-        logic::fill::FillWorlds(this->_worlds);
+        if (this->_externalPlacement)
+        {
+            for (auto& world : this->_worlds)
+            {
+                for (auto& location : world->GetAllLocations())
+                {
+                    if (location->IsEmpty())
+                    {
+                        throw std::runtime_error("No item was given for \"" + location->GetName() + "\"");
+                    }
+                }
+            }
+            auto verifyLogicError = logic::search::VerifyLogic(&this->_worlds);
+            if (verifyLogicError.has_value())
+            {
+                throw std::runtime_error("Not all logic satisfied! Reason:\n" + verifyLogicError.value());
+            }
+        }
+        else
+        {
+            logic::fill::FillWorlds(this->_worlds);
+        }
 
         // Post Fill Tasks
         for (auto& world : this->_worlds)

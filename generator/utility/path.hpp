@@ -22,6 +22,10 @@ namespace Utility {
         return std::string(pathStr.begin(), pathStr.end());
     }
 
+    inline fspath fromUtf8String(const std::string& str) {
+        return std::u8string(str.begin(), str.end());
+    }
+
     #ifdef QT_GUI
         // Wrapper for path -> QString
         // Use a wide string type to cover Windows where paths are UTF-16 encoded (and hopefully still be fine on other platforms)
