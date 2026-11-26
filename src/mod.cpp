@@ -2,7 +2,12 @@
 #include "mods/svc/log.h"
 
 #include "item.hpp"
+#include "ootmm.hpp"
 #include "session.hpp"
+
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
 
 DEFINE_MOD();
 IMPORT_SERVICE(HostService, svc_host);
@@ -23,6 +28,19 @@ IMPORT_SERVICE(FileService, svc_file);
 extern "C" {
 
 MOD_EXPORT ModResult mod_initialize(ModError* error) {
+#ifdef _WIN32
+    const wchar_t* exportDir = _wgetenv(L"OOTMM_TP_ITEM_EXPORT");
+#else
+    const char* exportDir = std::getenv("OOTMM_TP_ITEM_EXPORT");
+#endif
+    if (exportDir != nullptr && exportDir[0] != 0) {
+        const std::filesystem::path dir(exportDir);
+        const auto failure = randomizer::ootmm::ExportItemModels(dir);
+        if (failure) {
+            std::ofstream(dir / "error.txt", std::ios::binary | std::ios::trunc) << *failure;
+        }
+        std::_Exit(failure ? 1 : 0);
+    }
      ModResult result = randomizer::session::initialize({
         mod_ctx,
         svc_host,

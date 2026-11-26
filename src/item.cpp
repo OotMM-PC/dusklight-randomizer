@@ -1766,6 +1766,10 @@ void show_item_as(u8 item_no, u8 display_no) {
     dItem_data::item_info[item_no] = dItem_data::item_info[display_no];
 }
 
+std::span<const dItem_itemResource> item_resources() {
+    return item_resource_randomizer;
+}
+
 void restore_item_data_tables() {
     if (!s_applied) {
         return;

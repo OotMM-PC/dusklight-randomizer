@@ -25,5 +25,6 @@ std::optional<uint8_t> ResolveForeign(const char* checkName, bool committing);
 std::optional<uint8_t> QueuedGrantItem(const char* checkName, uint8_t vanillaItem);
 bool ActivateForeignItems();
 void DeactivateForeignItems();
+std::optional<std::string> ExportItemModels(const std::filesystem::path& dir);
 
 }  // namespace randomizer::ootmm

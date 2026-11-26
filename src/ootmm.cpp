@@ -18,6 +18,7 @@
 #include <mods/svc/log.hpp>
 
 #include "d/d_com_inf_game.h"
+#include "dolphin/dvd.h"
 
 #include <nlohmann/json.hpp>
 
@@ -26,6 +27,7 @@
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <set>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
@@ -261,6 +263,67 @@ std::optional<std::string> finish_seed(const std::filesystem::path& dir, const s
 }
 
 }  // namespace
+
+std::optional<std::string> ExportItemModels(const std::filesystem::path& dir) {
+    std::error_code error;
+    std::filesystem::create_directories(dir / "arc", error);
+    if (error) {
+        return "could not create " + Utility::toUtf8String(dir / "arc") + ": " + error.message();
+    }
+    const auto resources = item::item_resources();
+    nlohmann::json items = nlohmann::json::array();
+    std::set<std::string> exported;
+    std::set<std::string> missing;
+    std::vector<uint8_t> data;
+    for (size_t no = 0; no < resources.size(); ++no) {
+        const dItem_itemResource& resource = resources[no];
+        if (resource.mArcName == nullptr || resource.mArcName[0] == '\0' || resource.mBmdName < 0) {
+            continue;
+        }
+        const std::string arc = resource.mArcName;
+        if (missing.contains(arc)) {
+            continue;
+        }
+        if (!exported.contains(arc)) {
+            DVDFileInfo info{};
+            const std::string path = "/res/Object/" + arc + ".arc";
+            if (!DVDOpen(path.c_str(), &info)) {
+                missing.insert(arc);
+                continue;
+            }
+            data.resize(info.length);
+            const s32 read = info.length == 0 ? 0 : DVDReadPrio(&info, data.data(), static_cast<s32>(info.length), 0, 2);
+            DVDClose(&info);
+            if (info.length == 0 || read != static_cast<s32>(info.length)) {
+                missing.insert(arc);
+                continue;
+            }
+            std::ofstream file(dir / "arc" / (arc + ".arc"), std::ios::binary | std::ios::trunc);
+            file.write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size()));
+            file.close();
+            if (!file) {
+                return "could not write " + arc + ".arc";
+            }
+            exported.insert(arc);
+        }
+        items.push_back({{"no", no},
+                         {"arc", arc},
+                         {"bmd", resource.mBmdName},
+                         {"btk", resource.mBtkName},
+                         {"bck", resource.mBckName},
+                         {"brk", resource.mBrkName},
+                         {"btp", resource.mBtpName},
+                         {"tevFrm", resource.mTevFrm},
+                         {"btpFrm", resource.mBtpFrm}});
+    }
+    std::ofstream manifest(dir / "items.json", std::ios::binary | std::ios::trunc);
+    manifest << nlohmann::json{{"items", items}, {"missing", missing}}.dump(1) << '\n';
+    manifest.close();
+    if (!manifest) {
+        return "could not write " + Utility::toUtf8String(dir / "items.json");
+    }
+    return std::nullopt;
+}
 
 bool Active() {
     const char* value = std::getenv("OOTMM_TP_DATA");
