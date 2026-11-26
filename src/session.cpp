@@ -136,6 +136,15 @@ bool lookup_override(
 bool resolve_check(ModContext*, const ItemCheckInfo* info, ItemCheckResolution* outResult, void*) {
     auto& ctx = randomizer_GetContext();
 
+    if (const auto queued = ootmm::QueuedGrantItem(info->name, info->vanilla_item)) {
+        return set_resolution(info, outResult, static_cast<uint8_t>(verifyProgressiveItem(*queued)));
+    }
+    if (const auto model = ootmm::ResolveForeign(info->name, info->committing)) {
+        outResult->item = ootmm::kCarrierItem;
+        outResult->display_item = *model;
+        return true;
+    }
+
     if (auto it = ctx.mItemLocations.find(info->name); it != ctx.mItemLocations.end()) {
         return set_resolution(
             info, outResult, static_cast<uint8_t>(verifyProgressiveItem(it->second.itemId)));
@@ -224,6 +233,11 @@ bool activateSeed(const char* hash) {
         ctx = RandomizerContext{};
         return false;
     }
+    if (!ootmm::ActivateForeignItems()) {
+        messages::deactivate();
+        ctx = RandomizerContext{};
+        return false;
+    }
 
     item::apply_item_data_tables();
 
@@ -252,6 +266,7 @@ void deactivateSeed() {
     }
     s_stage_edits.clear();
 
+    ootmm::DeactivateForeignItems();
     messages::deactivate();
     item::restore_item_data_tables();
     randomizer_GetContext() = RandomizerContext{};

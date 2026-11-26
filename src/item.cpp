@@ -1758,6 +1758,14 @@ void apply_item_data_tables() {
     s_applied = true;
 }
 
+void show_item_as(u8 item_no, u8 display_no) {
+    if (!s_applied) {
+        return;
+    }
+    dItem_data::item_resource[item_no] = dItem_data::item_resource[display_no];
+    dItem_data::item_info[item_no] = dItem_data::item_info[display_no];
+}
+
 void restore_item_data_tables() {
     if (!s_applied) {
         return;

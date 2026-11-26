@@ -130,6 +130,8 @@ namespace randomizer {
     std::string languageToString(Text::Language language);
     Text::Gender stringToGender(const std::string& str);
     Text::Plurality stringToPlurality(const std::string& str);
+    std::string UTF8ToCP1252(const std::string& utf8Str);
+    std::string UTF8ToShiftJIS(const std::string& utf8Str);
 
     // Retrieval of Text objects keyed by name and type (standard, pretty, cryptic)
     using TextDatabase = std::map<std::string, std::array<Text, Text::TYPE_MAX>>;

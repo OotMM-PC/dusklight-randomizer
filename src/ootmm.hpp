@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -10,6 +11,8 @@ class World;
 
 namespace randomizer::ootmm {
 
+inline constexpr uint8_t kCarrierItem = 0xDD;
+
 bool Active();
 void StartSeedPreparation();
 void UpdateSeedPreparation();
@@ -18,5 +21,9 @@ void WriteCheckMap(logic::world::World* world, const std::filesystem::path& path
 bool IsTrapCheck(const char* checkName);
 void SuppressFoolishItem();
 bool ConsumeFoolishSuppression();
+std::optional<uint8_t> ResolveForeign(const char* checkName, bool committing);
+std::optional<uint8_t> QueuedGrantItem(const char* checkName, uint8_t vanillaItem);
+bool ActivateForeignItems();
+void DeactivateForeignItems();
 
 }  // namespace randomizer::ootmm

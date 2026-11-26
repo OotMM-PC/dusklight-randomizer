@@ -1,5 +1,6 @@
 #include "ootmm.hpp"
 
+#include "item.hpp"
 #include "paths.hpp"
 #include "randomizer_context.hpp"
 #include "session.hpp"
@@ -9,14 +10,18 @@
 #include "../generator/logic/world.hpp"
 #include "../generator/seedgen/config.hpp"
 #include "../generator/utility/path.hpp"
+#include "../generator/utility/text.hpp"
 #include "../generator/utility/yaml.hpp"
 
+#include <mods/svc/flow.hpp>
+#include <mods/svc/item.h>
 #include <mods/svc/log.hpp>
 
 #include "d/d_com_inf_game.h"
 
 #include <nlohmann/json.hpp>
 
+#include <array>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -24,6 +29,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
+#include <vector>
 
 namespace randomizer::ootmm {
 namespace {
@@ -32,6 +38,15 @@ constexpr const char* kCheckMapName = "ootmm-checks.json";
 constexpr const char* kTrapsKey = "OoTMM Traps";
 constexpr const char* kErrorName = "ootmm-seed-error.txt";
 constexpr const char* kPendingName = "ootmm-seed-pending";
+constexpr const char* kForeignKey = "OoTMM Foreign";
+constexpr std::string_view kQueuedGrantPrefix = "ootmm_item:";
+constexpr uint16_t kCarrierMessage = kCarrierItem + 0x65;
+
+struct ForeignItem {
+    uint8_t model = 0;
+    std::string text;
+    std::array<std::vector<uint8_t>, 7> encoded;
+};
 
 enum class State {
     Idle,
@@ -47,6 +62,9 @@ std::filesystem::path s_plandoPath;
 
 std::unordered_map<std::string, std::string> s_checkLocations;
 std::unordered_set<std::string> s_trapLocations;
+std::unordered_map<std::string, ForeignItem> s_foreign;
+const ForeignItem* s_currentForeign = nullptr;
+std::vector<mods::flow::MessageOverride> s_foreignOverrides;
 int s_pendingFoolishSkips = 0;
 
 std::string stage_name(const YAML::Node& node, const char* key) {
@@ -164,6 +182,46 @@ void load_traps(const std::filesystem::path& plandoPath) {
     }
 }
 
+void load_foreign(const std::filesystem::path& plandoPath) {
+    s_foreign.clear();
+    s_currentForeign = nullptr;
+    const auto plando = LoadYAML(plandoPath);
+    for (const auto& node : plando[kForeignKey]) {
+        const int model = node.second["Model"].as<int>();
+        if (model <= 0 || model > 0xFF) {
+            throw std::runtime_error("Foreign item model " + std::to_string(model) + " is out of range");
+        }
+        ForeignItem item;
+        item.model = static_cast<uint8_t>(model);
+        item.text = node.second["Text"].as<std::string>();
+        s_foreign.emplace(node.first.as<std::string>(), std::move(item));
+    }
+}
+
+std::vector<uint8_t> encode_item_text(const std::string& text, Text::Language language) {
+    std::string encoded = language == Text::JAPANESE ? UTF8ToShiftJIS(text) : UTF8ToCP1252(text);
+    breakLines(encoded, Text::MAX_LINE_WIDTH_ITEM_TEXTBOX, language);
+    applyMessageCodes(encoded);
+    std::vector<uint8_t> bytes{encoded.begin(), encoded.end()};
+    bytes.push_back(0);
+    return bytes;
+}
+
+bool foreign_message(ModContext*, const MessageOverrideContext* message, MessageTextData* outText, void*) {
+    if (message == nullptr || outText == nullptr || s_currentForeign == nullptr ||
+        message->language >= s_currentForeign->encoded.size())
+    {
+        return false;
+    }
+    const auto& text = s_currentForeign->encoded[message->language];
+    if (text.empty()) {
+        return false;
+    }
+    outText->text = text.data();
+    outText->text_size = text.size();
+    return true;
+}
+
 std::optional<std::string> read_seed_identity(const std::filesystem::path& dir) {
     seedgen::config::Config config;
     try {
@@ -189,6 +247,7 @@ std::optional<std::string> finish_seed(const std::filesystem::path& dir, const s
     try {
         load_check_map(seedDir / kCheckMapName);
         load_traps(s_plandoPath);
+        load_foreign(s_plandoPath);
     } catch (const std::exception& e) {
         return std::string("could not load the OoTMM check map: ") + e.what();
     }
@@ -274,6 +333,61 @@ bool IsTrapCheck(const char* checkName) {
     }
     const auto* location = find_location(checkName);
     return location != nullptr && s_trapLocations.contains(*location);
+}
+
+std::optional<uint8_t> ResolveForeign(const char* checkName, bool committing) {
+    if (s_state != State::Ready) {
+        return std::nullopt;
+    }
+    const auto* location = find_location(checkName);
+    if (location == nullptr) {
+        return std::nullopt;
+    }
+    const auto it = s_foreign.find(*location);
+    if (it == s_foreign.end()) {
+        return std::nullopt;
+    }
+    if (committing) {
+        s_currentForeign = &it->second;
+        item::show_item_as(kCarrierItem, it->second.model);
+    }
+    return it->second.model;
+}
+
+std::optional<uint8_t> QueuedGrantItem(const char* checkName, uint8_t vanillaItem) {
+    if (checkName == nullptr || std::strncmp(checkName, kQueuedGrantPrefix.data(), kQueuedGrantPrefix.size()) != 0) {
+        return std::nullopt;
+    }
+    return vanillaItem;
+}
+
+bool ActivateForeignItems() {
+    s_foreignOverrides.clear();
+    s_currentForeign = nullptr;
+    if (s_foreign.empty()) {
+        return true;
+    }
+    for (auto& [location, item] : s_foreign) {
+        for (const auto language : supportedLanguages) {
+            item.encoded.at(language) = encode_item_text(item.text, language);
+        }
+    }
+    for (const auto language : supportedLanguages) {
+        auto message = mods::flow::override_message_fn(
+            0, kCarrierMessage, static_cast<MessageLanguage>(language), foreign_message);
+        if (!message) {
+            mods::log::error("could not override the cross-game item text");
+            s_foreignOverrides.clear();
+            return false;
+        }
+        s_foreignOverrides.push_back(std::move(message));
+    }
+    return true;
+}
+
+void DeactivateForeignItems() {
+    s_foreignOverrides.clear();
+    s_currentForeign = nullptr;
 }
 
 void SuppressFoolishItem() {

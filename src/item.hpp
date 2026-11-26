@@ -8,4 +8,5 @@ int check_item_get(u8 item_no, int param);
 
 void apply_item_data_tables();
 void restore_item_data_tables();
+void show_item_as(u8 item_no, u8 display_no);
 } // namespace randomizer::item
