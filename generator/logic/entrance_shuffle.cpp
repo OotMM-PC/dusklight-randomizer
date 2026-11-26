@@ -444,7 +444,13 @@ namespace randomizer::logic::entrance_shuffle
         auto& worlds = world->GetRandomizer()->GetWorlds();
         auto itemPool = item_pool::GetCompleteItemPool(worlds);
 
-        for (auto& [plandoEntrance, plandoTarget] : world->GetPlandomizerEntrances())
+        const auto plandomizerEntrances = world->GetPlandomizerEntrances();
+        std::vector<std::pair<Entrance*, Entrance*>> plandomizedEntrances(plandomizerEntrances.begin(),
+                                                                          plandomizerEntrances.end());
+        std::ranges::stable_sort(plandomizedEntrances, [](const auto& a, const auto& b) {
+            return a.first->GetType() < b.first->GetType();
+        });
+        for (auto& [plandoEntrance, plandoTarget] : plandomizedEntrances)
         {
             auto entranceToConnect = plandoEntrance;
             auto targetToConnect = plandoTarget;
@@ -485,6 +491,8 @@ namespace randomizer::logic::entrance_shuffle
             if (utility::container::ElementInContainer(entrancePool, entranceToConnect))
             {
                 bool validTargetFound = false;
+                Entrance* usedTarget = nullptr;
+                Entrance* usedReverseTarget = nullptr;
                 for (auto& target : targetPool)
                 {
                     // If we've found the proper target
@@ -500,6 +508,11 @@ namespace randomizer::logic::entrance_shuffle
                                 ValidateWorld(world, entranceToConnect, itemPool);
                             }
                             validTargetFound = true;
+                            usedTarget = target;
+                            if (entranceToConnect->GetReverse() != nullptr && !entranceToConnect->IsDecoupled())
+                            {
+                                usedReverseTarget = entranceToConnect->GetReverse()->GetAssumed();
+                            }
                             ConfirmReplacement(entranceToConnect, target);
                         }
                         catch(const EntranceShuffleError& e)
@@ -519,7 +532,11 @@ namespace randomizer::logic::entrance_shuffle
                 if (validTargetFound)
                 {
                     utility::container::Erase(entrancePool, entranceToConnect);
-                    utility::container::Erase(targetPool, targetToConnect->GetAssumed());
+                    utility::container::Erase(targetPool, usedTarget);
+                    if (usedReverseTarget != nullptr)
+                    {
+                        utility::container::Erase(targetPool, usedReverseTarget);
+                    }
                 }
                 // Otherwise, the target is invalid
                 else

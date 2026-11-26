@@ -1142,7 +1142,9 @@ namespace randomizer::logic::world
                 throw std::runtime_error("Plandomizer Error: multiple entries for \"" + entrance->GetOriginalName() +
                                          "\" in world " + std::to_string(this->_id));
             }
-            if (plandoTarget == target)
+            const bool spawnEntry = plandoEntrance->GetOriginalName() == "Links Spawn -> Outside Links House" ||
+                                    entrance->GetOriginalName() == "Links Spawn -> Outside Links House";
+            if (plandoTarget == target && !spawnEntry)
             {
                 throw std::runtime_error("Plandomizer Error: multiple entrances target \"" + target->GetOriginalName() +
                                          "\" in world " + std::to_string(this->_id));
