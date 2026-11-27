@@ -106,6 +106,25 @@ namespace randomizer::logic::plandomizer
                     }
                 }
             }
+
+            if (plandoTree["OoTMM Cross Exits"])
+            {
+                const auto& crossExits = plandoTree["OoTMM Cross Exits"];
+                if (!crossExits.IsSequence())
+                {
+                    if (ignoreErrors)
+                    {
+                        return;
+                    }
+
+                    throw std::runtime_error("Plandomizer file \"OoTMM Cross Exits\" is not a list.");
+                }
+
+                for (const auto& crossExit : crossExits)
+                {
+                    world->AddCrossGameEntrance(world->GetEntrance(crossExit.as<std::string>()));
+                }
+            }
         }
     }
 } // namespace randomizer::logic::plandomizer

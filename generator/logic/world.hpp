@@ -14,6 +14,7 @@
 
 #include <unordered_map>
 #include <map>
+#include <set>
 #include <vector>
 #include <memory>
 
@@ -124,6 +125,7 @@ namespace randomizer::logic::world
         void AddPlandomizedLocation(location::Location* location, item::Item* item);
         void AddPlandomizedEntrance(entrance::Entrance* entrance, entrance::Entrance* target);
         std::map<entrance::Entrance*, entrance::Entrance*, entrance::PointerTypeCompare> GetPlandomizerEntrances();
+        void AddCrossGameEntrance(entrance::Entrance* entrance);
 
         dungeon::Dungeon* GetDungeon(const std::string& name);
         const std::map<std::string, std::unique_ptr<dungeon::Dungeon>>& GetDungeonTable() const;
@@ -212,6 +214,7 @@ namespace randomizer::logic::world
         // Plandomizer Data
         std::unordered_map<location::Location*, item::Item*> _plandomizerLocations = {};
         std::map<entrance::Entrance*, entrance::Entrance*, entrance::PointerTypeCompare> _plandomizerEntrances = {};
+        std::set<entrance::Entrance*> _crossGameEntrances = {};
 
         // Hint stuff
         std::list<location::Location*> _goalLocations = {};

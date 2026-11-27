@@ -1158,6 +1158,11 @@ namespace randomizer::logic::world
         return this->_plandomizerEntrances;
     }
 
+    void World::AddCrossGameEntrance(entrance::Entrance* entrance)
+    {
+        this->_crossGameEntrances.insert(entrance);
+    }
+
     dungeon::Dungeon* World::GetDungeon(const std::string& name)
     {
         if (!this->_dungeons.contains(name))
@@ -1314,7 +1319,8 @@ namespace randomizer::logic::world
             for (const auto& exit : area->GetExits())
             {
                 if ((type == exit->GetType() || type == entrance::Type::ALL) &&
-                    (!onlyPrimary || exit->IsPrimary()) && exit->GetType() != entrance::Type::INVALID)
+                    (!onlyPrimary || exit->IsPrimary()) && exit->GetType() != entrance::Type::INVALID &&
+                    !this->_crossGameEntrances.contains(exit))
                 {
                     shuffleableEntrances.push_back(exit);
                 }
