@@ -1,5 +1,8 @@
 #include "item.hpp"
 
+#include <set>
+#include <string>
+
 #include "d/d_com_inf_game.h"
 #include "d/d_item.h"
 #include "d/d_item_data.h"
@@ -1764,6 +1767,23 @@ void show_item_as(u8 item_no, u8 display_no) {
     }
     dItem_data::item_resource[item_no] = dItem_data::item_resource[display_no];
     dItem_data::item_info[item_no] = dItem_data::item_info[display_no];
+}
+
+void show_item_model(u8 item_no, u8 display_no, const char* arc, s16 bmd) {
+    show_item_as(item_no, display_no);
+    if (!s_applied) {
+        return;
+    }
+    static std::set<std::string> s_arcs;
+    dItem_itemResource& resource = dItem_data::item_resource[item_no];
+    resource.mArcName = s_arcs.emplace(arc).first->c_str();
+    resource.mBmdName = bmd;
+    resource.mBtkName = -1;
+    resource.mBckName = -1;
+    resource.mBrkName = -1;
+    resource.mBtpName = -1;
+    resource.mTevFrm = -1;
+    resource.mBtpFrm = -1;
 }
 
 std::span<const dItem_itemResource> item_resources() {

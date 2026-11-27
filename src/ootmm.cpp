@@ -47,6 +47,9 @@ constexpr uint16_t kCarrierMessage = kCarrierItem + 0x65;
 struct ForeignItem {
     uint8_t model = 0;
     std::string text;
+    std::string arc;
+    int16_t bmd = -1;
+    int8_t archiveState = 0;
     std::array<std::vector<uint8_t>, 7> encoded;
 };
 
@@ -196,6 +199,14 @@ void load_foreign(const std::filesystem::path& plandoPath) {
         ForeignItem item;
         item.model = static_cast<uint8_t>(model);
         item.text = node.second["Text"].as<std::string>();
+        if (node.second["Arc"] && node.second["Bmd"]) {
+            item.arc = node.second["Arc"].as<std::string>();
+            const int bmd = node.second["Bmd"].as<int>();
+            if (item.arc.empty() || item.arc.size() > 10 || bmd < 0 || bmd > 0x7FFF) {
+                throw std::runtime_error("Foreign item model archive " + item.arc + " is invalid");
+            }
+            item.bmd = static_cast<int16_t>(bmd);
+        }
         s_foreign.emplace(node.first.as<std::string>(), std::move(item));
     }
 }
@@ -398,6 +409,24 @@ bool IsTrapCheck(const char* checkName) {
     return location != nullptr && s_trapLocations.contains(*location);
 }
 
+bool has_model_archive(ForeignItem& item) {
+    if (item.arc.empty()) {
+        return false;
+    }
+    if (item.archiveState == 0) {
+        DVDFileInfo info{};
+        const std::string path = "/res/Object/" + item.arc + ".arc";
+        if (DVDOpen(path.c_str(), &info)) {
+            DVDClose(&info);
+            item.archiveState = 1;
+        } else {
+            item.archiveState = -1;
+            mods::log::error("the item model archive {} is not loaded; showing a stand-in", item.arc);
+        }
+    }
+    return item.archiveState > 0;
+}
+
 std::optional<uint8_t> ResolveForeign(const char* checkName, bool committing) {
     if (s_state != State::Ready) {
         return std::nullopt;
@@ -412,6 +441,10 @@ std::optional<uint8_t> ResolveForeign(const char* checkName, bool committing) {
     }
     if (committing) {
         s_currentForeign = &it->second;
+        if (has_model_archive(it->second)) {
+            item::show_item_model(kCarrierItem, it->second.model, it->second.arc.c_str(), it->second.bmd);
+            return kCarrierItem;
+        }
         item::show_item_as(kCarrierItem, it->second.model);
     }
     return it->second.model;
