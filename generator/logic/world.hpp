@@ -126,6 +126,8 @@ namespace randomizer::logic::world
         void AddPlandomizedEntrance(entrance::Entrance* entrance, entrance::Entrance* target);
         std::map<entrance::Entrance*, entrance::Entrance*, entrance::PointerTypeCompare> GetPlandomizerEntrances();
         void AddCrossGameEntrance(entrance::Entrance* entrance);
+        void AddCrossGameHintSign(location::Location* sign, const std::string& text);
+        void ApplyCrossGameHintSigns();
 
         dungeon::Dungeon* GetDungeon(const std::string& name);
         const std::map<std::string, std::unique_ptr<dungeon::Dungeon>>& GetDungeonTable() const;
@@ -215,6 +217,7 @@ namespace randomizer::logic::world
         std::unordered_map<location::Location*, item::Item*> _plandomizerLocations = {};
         std::map<entrance::Entrance*, entrance::Entrance*, entrance::PointerTypeCompare> _plandomizerEntrances = {};
         std::set<entrance::Entrance*> _crossGameEntrances = {};
+        std::map<std::string, std::string> _crossGameHintSigns = {};
 
         // Hint stuff
         std::list<location::Location*> _goalLocations = {};

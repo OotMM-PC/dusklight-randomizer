@@ -199,6 +199,10 @@ namespace randomizer
         UPDATE_STATUS_MESSAGE("Generating Hints...")
         // Generate Hints
         logic::hints::GenerateAllHints(this->_worlds);
+        for (const auto& world : this->_worlds)
+        {
+            world->ApplyCrossGameHintSigns();
+        }
 
         UPDATE_PROGRESS_PERCENT(90.0);
         UPDATE_STATUS_MESSAGE("Writing Data...")

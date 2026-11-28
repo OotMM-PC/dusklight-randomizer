@@ -1163,6 +1163,33 @@ namespace randomizer::logic::world
         this->_crossGameEntrances.insert(entrance);
     }
 
+    void World::AddCrossGameHintSign(location::Location* sign, const std::string& text)
+    {
+        if (!sign->HasCategories("Hint Sign"))
+        {
+            throw std::runtime_error("Plandomizer hint sign \"" + sign->GetName() + "\" is not a hint sign.");
+        }
+        if (text.empty())
+        {
+            throw std::runtime_error("Plandomizer hint sign \"" + sign->GetName() + "\" has no text.");
+        }
+        this->_crossGameHintSigns[sign->GetName()] = text;
+    }
+
+    void World::ApplyCrossGameHintSigns()
+    {
+        for (const auto& [name, text] : this->_crossGameHintSigns)
+        {
+            Text signText{};
+            for (const auto language : supportedLanguages)
+            {
+                signText.mEntries[language].str = language == Text::JAPANESE ? UTF8ToShiftJIS(text) : UTF8ToCP1252(text);
+            }
+            signText.BreakLines();
+            this->AddNewText(name + " Text") = signText;
+        }
+    }
+
     dungeon::Dungeon* World::GetDungeon(const std::string& name)
     {
         if (!this->_dungeons.contains(name))

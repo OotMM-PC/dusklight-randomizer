@@ -125,6 +125,26 @@ namespace randomizer::logic::plandomizer
                     world->AddCrossGameEntrance(world->GetEntrance(crossExit.as<std::string>()));
                 }
             }
+
+            if (plandoTree["OoTMM Hint Signs"])
+            {
+                const auto& hintSigns = plandoTree["OoTMM Hint Signs"];
+                if (!hintSigns.IsMap())
+                {
+                    if (ignoreErrors)
+                    {
+                        return;
+                    }
+
+                    throw std::runtime_error("Plandomizer file \"OoTMM Hint Signs\" is not a map.");
+                }
+
+                for (const auto& hintSign : hintSigns)
+                {
+                    world->AddCrossGameHintSign(world->GetLocation(hintSign.first.as<std::string>()),
+                                                hintSign.second.as<std::string>());
+                }
+            }
         }
     }
 } // namespace randomizer::logic::plandomizer
