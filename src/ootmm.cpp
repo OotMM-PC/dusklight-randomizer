@@ -23,6 +23,7 @@
 #include <nlohmann/json.hpp>
 
 #include <array>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -427,27 +428,36 @@ bool has_model_archive(ForeignItem& item) {
     return item.archiveState > 0;
 }
 
-std::optional<uint8_t> ResolveForeign(const char* checkName, bool committing) {
+bool ResolveForeign(const char* checkName, bool committing, ItemCheckResolution* outResult) {
     if (s_state != State::Ready) {
-        return std::nullopt;
+        return false;
     }
     const auto* location = find_location(checkName);
     if (location == nullptr) {
-        return std::nullopt;
+        return false;
     }
     const auto it = s_foreign.find(*location);
     if (it == s_foreign.end()) {
-        return std::nullopt;
+        return false;
+    }
+    ForeignItem& item = it->second;
+    const bool hasModel = has_model_archive(item);
+    outResult->item = kCarrierItem;
+    outResult->display_item = item.model;
+    if (hasModel) {
+        std::snprintf(outResult->display_arc, sizeof(outResult->display_arc), "%s", item.arc.c_str());
+        outResult->display_bmd = item.bmd;
     }
     if (committing) {
-        s_currentForeign = &it->second;
-        if (has_model_archive(it->second)) {
-            item::show_item_model(kCarrierItem, it->second.model, it->second.arc.c_str(), it->second.bmd);
-            return kCarrierItem;
+        s_currentForeign = &item;
+        if (hasModel) {
+            item::show_item_model(kCarrierItem, item.model, item.arc.c_str(), item.bmd);
+            outResult->display_item = kCarrierItem;
+        } else {
+            item::show_item_as(kCarrierItem, item.model);
         }
-        item::show_item_as(kCarrierItem, it->second.model);
     }
-    return it->second.model;
+    return true;
 }
 
 std::optional<uint8_t> QueuedGrantItem(const char* checkName, uint8_t vanillaItem) {

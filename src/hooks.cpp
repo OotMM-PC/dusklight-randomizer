@@ -2563,6 +2563,9 @@ void hookPostDitemExecute(ModContext*, void* args, void*, void*) {
 void hookPostShopItemCreateInit(ModContext*, void* args, void*, void*) {
     auto* i_this = mods::arg<daShopItem_c*>(args, 0);
 
+    if (i_this->hasDisplayModel()) {
+        return;
+    }
     switch (i_this->getDisplayItemNo()) {
     case dItemNo_Randomizer_MASTER_SWORD_e:
     case dItemNo_Randomizer_LIGHT_SWORD_e: {
@@ -3015,6 +3018,10 @@ HookAction hookPreMenuRingOpenExplain(ModContext*, void* args, void* retval, voi
 void hookPostItemCreateInit(ModContext*, void* args, void*, void*) {
     auto* i_this = mods::arg<daItem_c*>(args, 0);
 
+    if (i_this->hasDisplayModel()) {
+        i_this->mItemScale.setall(2.0f);
+        return;
+    }
     switch (i_this->getDisplayItemNo()) {
     case dItemNo_Randomizer_KAKERA_HEART_e:
     case dItemNo_Randomizer_UTAWA_HEART_e:
@@ -3217,7 +3224,7 @@ HookAction hookPreObjLifeCreateInit(ModContext*, void* args, void*, void*) {
     }
 
     // Models use different origins, so keep their visible geometry above the pedestal or ground.
-    switch (i_this->getDisplayItemNo()) {
+    switch (i_this->hasDisplayModel() ? dItemNo_NONE_e : i_this->getDisplayItemNo()) {
     case dItemNo_Randomizer_MASTER_SWORD_e:
     case dItemNo_Randomizer_LIGHT_SWORD_e:
     case dItemNo_Randomizer_WOOD_SHIELD_e:
@@ -3319,7 +3326,7 @@ HookAction hookPreObjLifeCalcScale(ModContext*, void* args, void* retval, void*)
 
     // Change scale for certain items
     f32 newScale = 1.0f;
-    switch (i_this->getDisplayItemNo()) {
+    switch (i_this->hasDisplayModel() ? dItemNo_NONE_e : i_this->getDisplayItemNo()) {
     case dItemNo_Randomizer_KAKERA_HEART_e:
     case dItemNo_Randomizer_UTAWA_HEART_e:
     case dItemNo_Randomizer_ARROW_10_e:

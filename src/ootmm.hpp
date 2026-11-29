@@ -5,6 +5,8 @@
 #include <optional>
 #include <string>
 
+struct ItemCheckResolution;
+
 namespace randomizer::logic::world {
 class World;
 }
@@ -21,7 +23,7 @@ void WriteCheckMap(logic::world::World* world, const std::filesystem::path& path
 bool IsTrapCheck(const char* checkName);
 void SuppressFoolishItem();
 bool ConsumeFoolishSuppression();
-std::optional<uint8_t> ResolveForeign(const char* checkName, bool committing);
+bool ResolveForeign(const char* checkName, bool committing, ItemCheckResolution* outResult);
 std::optional<uint8_t> QueuedGrantItem(const char* checkName, uint8_t vanillaItem);
 bool ActivateForeignItems();
 void DeactivateForeignItems();

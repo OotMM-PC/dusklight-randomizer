@@ -139,9 +139,7 @@ bool resolve_check(ModContext*, const ItemCheckInfo* info, ItemCheckResolution* 
     if (const auto queued = ootmm::QueuedGrantItem(info->name, info->vanilla_item)) {
         return set_resolution(info, outResult, static_cast<uint8_t>(verifyProgressiveItem(*queued)));
     }
-    if (const auto model = ootmm::ResolveForeign(info->name, info->committing)) {
-        outResult->item = ootmm::kCarrierItem;
-        outResult->display_item = *model;
+    if (ootmm::ResolveForeign(info->name, info->committing, outResult)) {
         return true;
     }
 
