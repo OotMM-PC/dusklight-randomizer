@@ -197,10 +197,6 @@ void observe_give(ModContext*, const ItemGiveInfo* info, void*) {
         return;
     }
 
-    if (ootmm::IsTrapCheck(info->check_name)) {
-        ootmm::SuppressFoolishItem();
-    }
-
     auto& ctx = randomizer_GetContext();
     if (const auto it = ctx.mItemLocations.find(info->check_name);
         it != ctx.mItemLocations.end())

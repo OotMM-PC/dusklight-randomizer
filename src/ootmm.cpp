@@ -31,14 +31,12 @@
 #include <set>
 #include <string_view>
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
 
 namespace randomizer::ootmm {
 namespace {
 
 constexpr const char* kCheckMapName = "ootmm-checks.json";
-constexpr const char* kTrapsKey = "OoTMM Traps";
 constexpr const char* kErrorName = "ootmm-seed-error.txt";
 constexpr const char* kPendingName = "ootmm-seed-pending";
 constexpr const char* kForeignKey = "OoTMM Foreign";
@@ -51,6 +49,10 @@ struct ForeignItem {
     std::string arc;
     int16_t bmd = -1;
     int8_t archiveState = 0;
+    std::string worldArc;
+    int16_t worldBmd = -1;
+    int8_t worldArchiveState = 0;
+    uint8_t worldModel = 0;
     std::array<std::vector<uint8_t>, 7> encoded;
 };
 
@@ -67,11 +69,9 @@ std::string s_hash;
 std::filesystem::path s_plandoPath;
 
 std::unordered_map<std::string, std::string> s_checkLocations;
-std::unordered_set<std::string> s_trapLocations;
 std::unordered_map<std::string, ForeignItem> s_foreign;
 const ForeignItem* s_currentForeign = nullptr;
 std::vector<mods::flow::MessageOverride> s_foreignOverrides;
-int s_pendingFoolishSkips = 0;
 
 std::string stage_name(const YAML::Node& node, const char* key) {
     const int stage = node[key].as<int>();
@@ -180,12 +180,16 @@ void write_marker(const std::filesystem::path& path, const std::string& text) {
     }
 }
 
-void load_traps(const std::filesystem::path& plandoPath) {
-    s_trapLocations.clear();
-    const auto plando = LoadYAML(plandoPath);
-    for (const auto& node : plando[kTrapsKey]) {
-        s_trapLocations.insert(node.first.as<std::string>());
+void read_model_archive(const YAML::Node& node, const char* arcKey, const char* bmdKey, std::string& arc, int16_t& bmd) {
+    if (!node[arcKey] || !node[bmdKey]) {
+        return;
     }
+    arc = node[arcKey].as<std::string>();
+    const int index = node[bmdKey].as<int>();
+    if (arc.empty() || arc.size() > 10 || index < 0 || index > 0x7FFF) {
+        throw std::runtime_error("Foreign item model archive " + arc + " is invalid");
+    }
+    bmd = static_cast<int16_t>(index);
 }
 
 void load_foreign(const std::filesystem::path& plandoPath) {
@@ -200,13 +204,14 @@ void load_foreign(const std::filesystem::path& plandoPath) {
         ForeignItem item;
         item.model = static_cast<uint8_t>(model);
         item.text = node.second["Text"].as<std::string>();
-        if (node.second["Arc"] && node.second["Bmd"]) {
-            item.arc = node.second["Arc"].as<std::string>();
-            const int bmd = node.second["Bmd"].as<int>();
-            if (item.arc.empty() || item.arc.size() > 10 || bmd < 0 || bmd > 0x7FFF) {
-                throw std::runtime_error("Foreign item model archive " + item.arc + " is invalid");
+        read_model_archive(node.second, "Arc", "Bmd", item.arc, item.bmd);
+        read_model_archive(node.second, "WorldArc", "WorldBmd", item.worldArc, item.worldBmd);
+        if (node.second["WorldModel"]) {
+            const int worldModel = node.second["WorldModel"].as<int>();
+            if (worldModel <= 0 || worldModel > 0xFF) {
+                throw std::runtime_error("Foreign item world model " + std::to_string(worldModel) + " is out of range");
             }
-            item.bmd = static_cast<int16_t>(bmd);
+            item.worldModel = static_cast<uint8_t>(worldModel);
         }
         s_foreign.emplace(node.first.as<std::string>(), std::move(item));
     }
@@ -260,7 +265,6 @@ bool seed_cached(const std::filesystem::path& seedDir) {
 std::optional<std::string> finish_seed(const std::filesystem::path& dir, const std::filesystem::path& seedDir) {
     try {
         load_check_map(seedDir / kCheckMapName);
-        load_traps(s_plandoPath);
         load_foreign(s_plandoPath);
     } catch (const std::exception& e) {
         return std::string("could not load the OoTMM check map: ") + e.what();
@@ -402,30 +406,27 @@ std::string PreparedHash() {
     return s_state == State::Ready ? s_hash : std::string{};
 }
 
-bool IsTrapCheck(const char* checkName) {
-    if (s_state != State::Ready) {
+bool has_model_archive(const std::string& arc, int8_t& state) {
+    if (arc.empty()) {
         return false;
     }
-    const auto* location = find_location(checkName);
-    return location != nullptr && s_trapLocations.contains(*location);
-}
-
-bool has_model_archive(ForeignItem& item) {
-    if (item.arc.empty()) {
-        return false;
-    }
-    if (item.archiveState == 0) {
+    if (state == 0) {
         DVDFileInfo info{};
-        const std::string path = "/res/Object/" + item.arc + ".arc";
+        const std::string path = "/res/Object/" + arc + ".arc";
         if (DVDOpen(path.c_str(), &info)) {
             DVDClose(&info);
-            item.archiveState = 1;
+            state = 1;
         } else {
-            item.archiveState = -1;
-            mods::log::error("the item model archive {} is not loaded; showing a stand-in", item.arc);
+            state = -1;
+            mods::log::error("the item model archive {} is not loaded; showing a stand-in", arc);
         }
     }
-    return item.archiveState > 0;
+    return state > 0;
+}
+
+void set_display_archive(ItemCheckResolution* outResult, const std::string& arc, int16_t bmd) {
+    std::snprintf(outResult->display_arc, sizeof(outResult->display_arc), "%s", arc.c_str());
+    outResult->display_bmd = bmd;
 }
 
 bool ResolveForeign(const char* checkName, bool committing, ItemCheckResolution* outResult) {
@@ -441,21 +442,26 @@ bool ResolveForeign(const char* checkName, bool committing, ItemCheckResolution*
         return false;
     }
     ForeignItem& item = it->second;
-    const bool hasModel = has_model_archive(item);
+    const bool hasModel = has_model_archive(item.arc, item.archiveState);
     outResult->item = kCarrierItem;
     outResult->display_item = item.model;
-    if (hasModel) {
-        std::snprintf(outResult->display_arc, sizeof(outResult->display_arc), "%s", item.arc.c_str());
-        outResult->display_bmd = item.bmd;
-    }
     if (committing) {
         s_currentForeign = &item;
         if (hasModel) {
+            set_display_archive(outResult, item.arc, item.bmd);
             item::show_item_model(kCarrierItem, item.model, item.arc.c_str(), item.bmd);
             outResult->display_item = kCarrierItem;
         } else {
             item::show_item_as(kCarrierItem, item.model);
         }
+        return true;
+    }
+    if (has_model_archive(item.worldArc, item.worldArchiveState)) {
+        set_display_archive(outResult, item.worldArc, item.worldBmd);
+    } else if (item.worldModel != 0) {
+        outResult->display_item = item.worldModel;
+    } else if (item.worldArc.empty() && hasModel) {
+        set_display_archive(outResult, item.arc, item.bmd);
     }
     return true;
 }
@@ -494,22 +500,6 @@ bool ActivateForeignItems() {
 void DeactivateForeignItems() {
     s_foreignOverrides.clear();
     s_currentForeign = nullptr;
-}
-
-void SuppressFoolishItem() {
-    if (g_randomizerState.mFoolishItemCount > 0) {
-        --g_randomizerState.mFoolishItemCount;
-    } else {
-        ++s_pendingFoolishSkips;
-    }
-}
-
-bool ConsumeFoolishSuppression() {
-    if (s_pendingFoolishSkips == 0) {
-        return false;
-    }
-    --s_pendingFoolishSkips;
-    return true;
 }
 
 }  // namespace randomizer::ootmm
