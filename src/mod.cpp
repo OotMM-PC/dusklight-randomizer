@@ -25,6 +25,8 @@ IMPORT_SERVICE(GameModeService, svc_game_mode);
 IMPORT_SERVICE(TextureService, svc_texture);
 IMPORT_SERVICE(FileService, svc_file);
 
+static bool g_exportOnly = false;
+
 extern "C" {
 
 MOD_EXPORT ModResult mod_initialize(ModError* error) {
@@ -34,12 +36,13 @@ MOD_EXPORT ModResult mod_initialize(ModError* error) {
     const char* exportDir = std::getenv("OOTMM_TP_ITEM_EXPORT");
 #endif
     if (exportDir != nullptr && exportDir[0] != 0) {
+        g_exportOnly = true;
         const std::filesystem::path dir(exportDir);
         const auto failure = randomizer::ootmm::ExportItemModels(dir);
         if (failure) {
             std::ofstream(dir / "error.txt", std::ios::binary | std::ios::trunc) << *failure;
         }
-        std::_Exit(failure ? 1 : 0);
+        return MOD_OK;
     }
      ModResult result = randomizer::session::initialize({
         mod_ctx,
@@ -72,6 +75,10 @@ MOD_EXPORT ModResult mod_update(ModError*) {
 }
 
 MOD_EXPORT ModResult mod_shutdown(ModError*) {
+    if (g_exportOnly) {
+        g_exportOnly = false;
+        return MOD_OK;
+    }
     randomizer::session::shutdown();
     svc_log->info(mod_ctx, "randomizer unloaded");
     return MOD_OK;
