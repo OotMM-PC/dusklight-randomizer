@@ -31,6 +31,7 @@
 #include <set>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace randomizer::ootmm {
@@ -278,13 +279,37 @@ std::optional<std::string> finish_seed(const std::filesystem::path& dir, const s
     return std::nullopt;
 }
 
+constexpr std::pair<const char*, const char*> kExportedRooms[] = {
+    {"/res/Stage/F_SP104/R01_00.arc", "F_SP104_R01_00.arc"},
+};
+
+bool read_disc_file(const std::string& path, std::vector<uint8_t>& data) {
+    DVDFileInfo info{};
+    if (!DVDOpen(path.c_str(), &info)) {
+        return false;
+    }
+    data.resize(info.length);
+    const s32 read = info.length == 0 ? 0 : DVDReadPrio(&info, data.data(), static_cast<s32>(info.length), 0, 2);
+    DVDClose(&info);
+    return info.length != 0 && read == static_cast<s32>(info.length);
+}
+
+bool write_export(const std::filesystem::path& path, const std::vector<uint8_t>& data) {
+    std::ofstream file(path, std::ios::binary | std::ios::trunc);
+    file.write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size()));
+    file.close();
+    return static_cast<bool>(file);
+}
+
 }  // namespace
 
 std::optional<std::string> ExportItemModels(const std::filesystem::path& dir) {
     std::error_code error;
-    std::filesystem::create_directories(dir / "arc", error);
-    if (error) {
-        return "could not create " + Utility::toUtf8String(dir / "arc") + ": " + error.message();
+    for (const char* folder : {"arc", "stage"}) {
+        std::filesystem::create_directories(dir / folder, error);
+        if (error) {
+            return "could not create " + Utility::toUtf8String(dir / folder) + ": " + error.message();
+        }
     }
     const auto resources = item::item_resources();
     nlohmann::json items = nlohmann::json::array();
@@ -301,23 +326,11 @@ std::optional<std::string> ExportItemModels(const std::filesystem::path& dir) {
             continue;
         }
         if (!exported.contains(arc)) {
-            DVDFileInfo info{};
-            const std::string path = "/res/Object/" + arc + ".arc";
-            if (!DVDOpen(path.c_str(), &info)) {
+            if (!read_disc_file("/res/Object/" + arc + ".arc", data)) {
                 missing.insert(arc);
                 continue;
             }
-            data.resize(info.length);
-            const s32 read = info.length == 0 ? 0 : DVDReadPrio(&info, data.data(), static_cast<s32>(info.length), 0, 2);
-            DVDClose(&info);
-            if (info.length == 0 || read != static_cast<s32>(info.length)) {
-                missing.insert(arc);
-                continue;
-            }
-            std::ofstream file(dir / "arc" / (arc + ".arc"), std::ios::binary | std::ios::trunc);
-            file.write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size()));
-            file.close();
-            if (!file) {
+            if (!write_export(dir / "arc" / (arc + ".arc"), data)) {
                 return "could not write " + arc + ".arc";
             }
             exported.insert(arc);
@@ -332,8 +345,18 @@ std::optional<std::string> ExportItemModels(const std::filesystem::path& dir) {
                          {"tevFrm", resource.mTevFrm},
                          {"btpFrm", resource.mBtpFrm}});
     }
+    nlohmann::json stages = nlohmann::json::array();
+    for (const auto& [disc, name] : kExportedRooms) {
+        if (!read_disc_file(disc, data)) {
+            return std::string("could not read ") + disc;
+        }
+        if (!write_export(dir / "stage" / name, data)) {
+            return std::string("could not write ") + name;
+        }
+        stages.push_back(name);
+    }
     std::ofstream manifest(dir / "items.json", std::ios::binary | std::ios::trunc);
-    manifest << nlohmann::json{{"items", items}, {"missing", missing}}.dump(1) << '\n';
+    manifest << nlohmann::json{{"items", items}, {"stages", stages}, {"missing", missing}}.dump(1) << '\n';
     manifest.close();
     if (!manifest) {
         return "could not write " + Utility::toUtf8String(dir / "items.json");
