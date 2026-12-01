@@ -437,6 +437,9 @@ ModResult onSaveLoaded(void*, ModError*) {
     }
 
     loadAncientDocumentNum();
+    if (ootmm::Active()) {
+        randomizer_dontOverrideNextEntrance();
+    }
     return MOD_OK;
 }
 
