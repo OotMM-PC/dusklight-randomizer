@@ -126,6 +126,30 @@ namespace randomizer::logic::plandomizer
                 }
             }
 
+            if (plandoTree["OoTMM Foreign"])
+            {
+                const auto& foreign = plandoTree["OoTMM Foreign"];
+                if (!foreign.IsMap())
+                {
+                    if (ignoreErrors)
+                    {
+                        return;
+                    }
+
+                    throw std::runtime_error("Plandomizer file \"OoTMM Foreign\" is not a map.");
+                }
+
+                for (const auto& entry : foreign)
+                {
+                    if (entry.second["Name"] && entry.second["Pretty Name"])
+                    {
+                        world->AddCrossGameItemName(world->GetLocation(entry.first.as<std::string>()),
+                                                    entry.second["Name"].as<std::string>(),
+                                                    entry.second["Pretty Name"].as<std::string>());
+                    }
+                }
+            }
+
             if (plandoTree["OoTMM Hint Signs"])
             {
                 const auto& hintSigns = plandoTree["OoTMM Hint Signs"];

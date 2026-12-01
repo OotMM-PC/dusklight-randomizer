@@ -1782,6 +1782,12 @@ void show_item_model(u8 item_no, u8 display_no, const char* arc, s16 bmd) {
     resource.mBtpFrm = -1;
 }
 
+void set_texture_scale(u8 item_no, u8 percent) {
+    if (s_applied) {
+        dItem_data::item_resource[item_no].mTexScale = percent;
+    }
+}
+
 std::span<const dItem_itemResource> item_resources() {
     return item_resource_randomizer;
 }

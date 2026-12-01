@@ -17,6 +17,7 @@
 #include <set>
 #include <vector>
 #include <memory>
+#include <optional>
 
 // Forward Declarations
 namespace randomizer
@@ -128,6 +129,8 @@ namespace randomizer::logic::world
         void AddCrossGameEntrance(entrance::Entrance* entrance);
         void AddCrossGameHintSign(location::Location* sign, const std::string& text);
         void ApplyCrossGameHintSigns();
+        void AddCrossGameItemName(location::Location* location, const std::string& name, const std::string& prettyName);
+        std::optional<Text> CrossGameItemName(const std::string& locationName, Text::Type type) const;
 
         dungeon::Dungeon* GetDungeon(const std::string& name);
         const std::map<std::string, std::unique_ptr<dungeon::Dungeon>>& GetDungeonTable() const;
@@ -218,6 +221,7 @@ namespace randomizer::logic::world
         std::map<entrance::Entrance*, entrance::Entrance*, entrance::PointerTypeCompare> _plandomizerEntrances = {};
         std::set<entrance::Entrance*> _crossGameEntrances = {};
         std::map<std::string, std::string> _crossGameHintSigns = {};
+        std::map<std::string, std::array<std::string, 2>> _crossGameItemNames = {};
 
         // Hint stuff
         std::list<location::Location*> _goalLocations = {};

@@ -1074,11 +1074,15 @@ namespace randomizer::logic::hints {
                                       const std::list<std::string>& textNames,
                                       Text::Color color) {
         auto itemName = world->GetLocation(locationName)->GetCurrentItem()->GetName();
+        const auto foreignStandardName = world->CrossGameItemName(locationName, Text::STANDARD);
+        const auto foreignPrettyName = world->CrossGameItemName(locationName, Text::PRETTY);
         for (const auto& textName : textNames) {
             auto textTemplate = textName + " Template";
             auto& text = world->AddNewText(textName);
-            auto itemStandardName = addColor(getTextObjectForTemplate(itemName, Text::STANDARD, textTemplate), color);
-            auto itemPrettyName = addColor(getTextObjectForTemplate(itemName, Text::PRETTY, textTemplate), color);
+            auto itemStandardName = addColor(foreignStandardName ? *foreignStandardName
+                : getTextObjectForTemplate(itemName, Text::STANDARD, textTemplate), color);
+            auto itemPrettyName = addColor(foreignPrettyName ? *foreignPrettyName
+                : getTextObjectForTemplate(itemName, Text::PRETTY, textTemplate), color);
             text = getTextObject(textTemplate);
             text.Replace("<Item Standard Name>", itemStandardName);
             text.Replace("<Item Pretty Name>", itemPrettyName);

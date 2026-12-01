@@ -8,6 +8,7 @@
 #include "tools.h"
 #include "item.hpp"
 #include "item_ids.h"
+#include "ootmm.hpp"
 #include "verify_item_functions.h"
 #include "../generator/utility/text.hpp"
 
@@ -808,7 +809,8 @@ const std::map<u8, const char*> kCustomItemImages = {
 void hookPostReadItemTexture(ModContext*, void* args, void*, void*) {
     const u8 item_no = mods::arg<u8>(args, 0);
     void* tex_buf1 = mods::arg<void*>(args, 1);
-    if (tex_buf1 == nullptr || !kCustomItemImages.contains(item_no)) {
+    if (tex_buf1 == nullptr || randomizer::ootmm::CopyForeignIcon(item_no, tex_buf1) ||
+        !kCustomItemImages.contains(item_no)) {
         return;
     }
 

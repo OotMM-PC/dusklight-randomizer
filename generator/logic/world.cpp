@@ -1190,6 +1190,31 @@ namespace randomizer::logic::world
         }
     }
 
+    void World::AddCrossGameItemName(location::Location* location, const std::string& name, const std::string& prettyName)
+    {
+        if (name.empty() || prettyName.empty())
+        {
+            throw std::runtime_error("Plandomizer foreign item at \"" + location->GetName() + "\" has no name.");
+        }
+        this->_crossGameItemNames[location->GetName()] = {name, prettyName};
+    }
+
+    std::optional<Text> World::CrossGameItemName(const std::string& locationName, Text::Type type) const
+    {
+        const auto names = this->_crossGameItemNames.find(locationName);
+        if (names == this->_crossGameItemNames.end())
+        {
+            return std::nullopt;
+        }
+        const auto& name = names->second[type == Text::PRETTY ? 1 : 0];
+        Text text{};
+        for (const auto language : supportedLanguages)
+        {
+            text.mEntries[language].str = language == Text::JAPANESE ? UTF8ToShiftJIS(name) : UTF8ToCP1252(name);
+        }
+        return text;
+    }
+
     dungeon::Dungeon* World::GetDungeon(const std::string& name)
     {
         if (!this->_dungeons.contains(name))

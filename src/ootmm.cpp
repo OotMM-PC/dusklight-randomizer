@@ -54,6 +54,8 @@ struct ForeignItem {
     int16_t worldBmd = -1;
     int8_t worldArchiveState = 0;
     uint8_t worldModel = 0;
+    bool fast = false;
+    std::vector<uint8_t> icon;
     std::array<std::vector<uint8_t>, 7> encoded;
 };
 
@@ -181,6 +183,24 @@ void write_marker(const std::filesystem::path& path, const std::string& text) {
     }
 }
 
+constexpr size_t kIconBufferSize = 0xC00;
+constexpr size_t kIconHeaderSize = 0x20;
+constexpr uint8_t kIconFormatC8 = 9;
+constexpr uint8_t kIconScalePercent = 100;
+
+std::vector<uint8_t> read_icon(const std::string& path) {
+    const auto file = Utility::fromUtf8String(path);
+    std::ifstream stream(file, std::ios::binary);
+    if (!stream.is_open()) {
+        throw std::runtime_error("Could not open the foreign item icon " + path);
+    }
+    std::vector<uint8_t> icon{std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>()};
+    if (icon.size() < kIconHeaderSize || icon.size() > kIconBufferSize || icon[0] != kIconFormatC8) {
+        throw std::runtime_error("The foreign item icon " + path + " is invalid");
+    }
+    return icon;
+}
+
 void read_model_archive(const YAML::Node& node, const char* arcKey, const char* bmdKey, std::string& arc, int16_t& bmd) {
     if (!node[arcKey] || !node[bmdKey]) {
         return;
@@ -205,6 +225,10 @@ void load_foreign(const std::filesystem::path& plandoPath) {
         ForeignItem item;
         item.model = static_cast<uint8_t>(model);
         item.text = node.second["Text"].as<std::string>();
+        item.fast = node.second["Fast"] && node.second["Fast"].as<bool>();
+        if (node.second["Icon"]) {
+            item.icon = read_icon(node.second["Icon"].as<std::string>());
+        }
         read_model_archive(node.second, "Arc", "Bmd", item.arc, item.bmd);
         read_model_archive(node.second, "WorldArc", "WorldBmd", item.worldArc, item.worldBmd);
         if (node.second["WorldModel"]) {
@@ -468,6 +492,7 @@ bool ResolveForeign(const char* checkName, bool committing, ItemCheckResolution*
     const bool hasModel = has_model_archive(item.arc, item.archiveState);
     outResult->item = kCarrierItem;
     outResult->display_item = item.model;
+    outResult->fast = item.fast;
     if (committing) {
         s_currentForeign = &item;
         if (hasModel) {
@@ -476,6 +501,9 @@ bool ResolveForeign(const char* checkName, bool committing, ItemCheckResolution*
             outResult->display_item = kCarrierItem;
         } else {
             item::show_item_as(kCarrierItem, item.model);
+        }
+        if (!item.icon.empty()) {
+            item::set_texture_scale(kCarrierItem, kIconScalePercent);
         }
         return true;
     }
@@ -486,6 +514,14 @@ bool ResolveForeign(const char* checkName, bool committing, ItemCheckResolution*
     } else if (item.worldArc.empty() && hasModel) {
         set_display_archive(outResult, item.arc, item.bmd);
     }
+    return true;
+}
+
+bool CopyForeignIcon(uint8_t itemNo, void* buffer) {
+    if (itemNo != kCarrierItem || s_currentForeign == nullptr || s_currentForeign->icon.empty()) {
+        return false;
+    }
+    std::memcpy(buffer, s_currentForeign->icon.data(), s_currentForeign->icon.size());
     return true;
 }
 
