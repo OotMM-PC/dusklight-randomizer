@@ -217,6 +217,7 @@ DEFINE_HOOK(&daItem_c::itemGet, daItem_c__itemGet);
 DEFINE_HOOK(&daObjLife_c::setEffect, daObjLife_c__setEffect);
 DEFINE_HOOK(&daObjLife_c::create, daObjLife_c__create);
 DEFINE_HOOK(&daObjLife_c::Create, daObjLife_c__Create);
+DEFINE_HOOK(&daObjLife_c::initActionOrderGetDemo, daObjLife_c__initActionOrderGetDemo);
 DEFINE_HOOK(&daObjLife_c::actionGetDemo, daObjLife_c__actionGetDemo);
 DEFINE_HOOK(&daObjLife_c::calcScale, daObjLife_c__calcScale);
 
@@ -3109,7 +3110,12 @@ HookAction hookPreItemItemGetNextExecute(ModContext*, void* args, void* retval, 
             break;
         default:
             if (i_this->mItemOverridden) {
-                i_this->procInitGetDemoEvent();
+                if (i_this->mItemFast && i_this->mOriginalItemNo != dItemNo_BOOMERANG_e) {
+                    i_this->procInitSimpleGetDemo();
+                    i_this->itemGet();
+                } else {
+                    i_this->procInitGetDemoEvent();
+                }
                 break;
             }
         }
@@ -3304,14 +3310,7 @@ HookAction hookPreObjLifeCreateInit(ModContext*, void* args, void*, void*) {
     return HOOK_CONTINUE;
 }
 
-HookAction hookPreObjLifeActionGetDemo(ModContext*, void* args, void*, void*) {
-    auto* i_this = mods::arg<daObjLife_c*>(args, 0);
-
-    if (!i_this->mGoldenWolfItem || !dComIfGp_evmng_endCheck("DEFAULT_GETITEM"))
-    {
-        return HOOK_CONTINUE;
-    }
-
+void finishGoldenWolfItem(daObjLife_c* i_this) {
     const u16 mapMarkerFlag = static_cast<u16>(i_this->field_0x93a);
     const u16 obtainedItemFlag = static_cast<u16>(i_this->field_0x938);
     if (mapMarkerFlag != 0xFFFF) {
@@ -3319,6 +3318,23 @@ HookAction hookPreObjLifeActionGetDemo(ModContext*, void* args, void*, void*) {
     }
     if (obtainedItemFlag != 0xFFFF) {
         dComIfGs_onEventBit(obtainedItemFlag);
+    }
+}
+
+HookAction hookPreObjLifeInitActionOrderGetDemo(ModContext*, void* args, void*, void*) {
+    auto* i_this = mods::arg<daObjLife_c*>(args, 0);
+
+    if (i_this->mGoldenWolfItem && i_this->mItemFast) {
+        finishGoldenWolfItem(i_this);
+    }
+    return HOOK_CONTINUE;
+}
+
+HookAction hookPreObjLifeActionGetDemo(ModContext*, void* args, void*, void*) {
+    auto* i_this = mods::arg<daObjLife_c*>(args, 0);
+
+    if (i_this->mGoldenWolfItem && dComIfGp_evmng_endCheck("DEFAULT_GETITEM")) {
+        finishGoldenWolfItem(i_this);
     }
     return HOOK_CONTINUE;
 }
@@ -3641,6 +3657,7 @@ ModResult initialize() {
     ADD_HOOK_PRE(daObjLife_c__setEffect, hookPreObjLifeSetEffect);
     ADD_HOOK_PRE(daObjLife_c__create, hookPreObjLifeCreate);
     ADD_HOOK_PRE(daObjLife_c__Create, hookPreObjLifeCreateInit);
+    ADD_HOOK_PRE(daObjLife_c__initActionOrderGetDemo, hookPreObjLifeInitActionOrderGetDemo);
     ADD_HOOK_PRE(daObjLife_c__actionGetDemo, hookPreObjLifeActionGetDemo);
     ADD_HOOK_PRE(daObjLife_c__calcScale, hookPreObjLifeCalcScale);
 
@@ -3787,6 +3804,7 @@ ModResult uninstall() {
     mods::hook::uninstall<daObjLife_c__setEffect>(svc_hook);
     mods::hook::uninstall<daObjLife_c__create>(svc_hook);
     mods::hook::uninstall<daObjLife_c__Create>(svc_hook);
+    mods::hook::uninstall<daObjLife_c__initActionOrderGetDemo>(svc_hook);
     mods::hook::uninstall<daObjLife_c__actionGetDemo>(svc_hook);
     mods::hook::uninstall<daObjLife_c__calcScale>(svc_hook);
 
