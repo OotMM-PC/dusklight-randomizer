@@ -1872,7 +1872,7 @@ HookAction hookPreSetGetSubBgm(ModContext*, void* args, void*, void*) {
     };
 
     auto* i_this = mods::arg<daAlink_c*>(args, 0);
-    const int i_itemNo = mods::arg<int>(args, 1);
+    const int i_itemNo = randomizer::ootmm::FanfareItem(mods::arg<int>(args, 1));
     u32 se_type = getSeTypeRandomizer[i_itemNo];
 
     if (se_type == SETYPE_ITEM_GET_ME && i_this->mProcVar4.field_0x3010 == 0) {

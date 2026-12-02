@@ -54,6 +54,7 @@ struct ForeignItem {
     int16_t worldBmd = -1;
     int8_t worldArchiveState = 0;
     uint8_t worldModel = 0;
+    uint8_t fanfare = kCarrierItem;
     bool fast = false;
     std::vector<uint8_t> icon;
     std::array<std::vector<uint8_t>, 7> encoded;
@@ -237,6 +238,13 @@ void load_foreign(const std::filesystem::path& plandoPath) {
                 throw std::runtime_error("Foreign item world model " + std::to_string(worldModel) + " is out of range");
             }
             item.worldModel = static_cast<uint8_t>(worldModel);
+        }
+        if (node.second["Fanfare"]) {
+            const int fanfare = node.second["Fanfare"].as<int>();
+            if (fanfare <= 0 || fanfare >= 0xFF) {
+                throw std::runtime_error("Foreign item fanfare " + std::to_string(fanfare) + " is out of range");
+            }
+            item.fanfare = static_cast<uint8_t>(fanfare);
         }
         s_foreign.emplace(node.first.as<std::string>(), std::move(item));
     }
@@ -523,6 +531,10 @@ bool CopyForeignIcon(uint8_t itemNo, void* buffer) {
     }
     std::memcpy(buffer, s_currentForeign->icon.data(), s_currentForeign->icon.size());
     return true;
+}
+
+int FanfareItem(int itemNo) {
+    return itemNo == kCarrierItem && s_currentForeign != nullptr ? s_currentForeign->fanfare : itemNo;
 }
 
 std::optional<uint8_t> QueuedGrantItem(const char* checkName, uint8_t vanillaItem) {

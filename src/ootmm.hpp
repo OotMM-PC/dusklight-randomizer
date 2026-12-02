@@ -22,6 +22,7 @@ std::string PreparedHash();
 void WriteCheckMap(logic::world::World* world, const std::filesystem::path& path);
 bool ResolveForeign(const char* checkName, bool committing, ItemCheckResolution* outResult);
 bool CopyForeignIcon(uint8_t itemNo, void* buffer);
+int FanfareItem(int itemNo);
 std::optional<uint8_t> QueuedGrantItem(const char* checkName, uint8_t vanillaItem);
 bool ActivateForeignItems();
 void DeactivateForeignItems();
