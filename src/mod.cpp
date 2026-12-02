@@ -76,7 +76,6 @@ MOD_EXPORT ModResult mod_update(ModError*) {
 
 MOD_EXPORT ModResult mod_shutdown(ModError*) {
     if (g_exportOnly) {
-        g_exportOnly = false;
         return MOD_OK;
     }
     randomizer::session::shutdown();

@@ -645,11 +645,13 @@ namespace randomizer::logic::search
         auto newSearch = Search::Playthrough(&worlds);
         newSearch.SearchWorlds();
 
+        // Now do the same process for entrances to pare down the entrance playthrough
         auto& entranceSpheres = newSearch._entranceSpheres;
         std::vector<entrance::Entrance*> nonRequiredEntrances = {};
 
         for (auto& sphere : entranceSpheres)
         {
+            // Make a copy to avoid iterator invalidation
             auto sphereCopy = sphere;
             for (const auto& entrance : sphereCopy)
             {
@@ -660,6 +662,7 @@ namespace randomizer::logic::search
                 entrance->SetDisabled(true);
                 if (GameBeatable(&worlds))
                 {
+                    // If the game is still beatable then this entrance is not required
                     sphere.remove(entrance);
                     nonRequiredEntrances.push_back(entrance);
                 }
