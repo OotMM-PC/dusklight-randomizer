@@ -49,9 +49,11 @@ struct ForeignItem {
     std::string text;
     std::string arc;
     int16_t bmd = -1;
+    int16_t btp = 0;
     int8_t archiveState = 0;
     std::string worldArc;
     int16_t worldBmd = -1;
+    int16_t worldBtp = 0;
     int8_t worldArchiveState = 0;
     uint8_t worldModel = 0;
     uint8_t fanfare = kCarrierItem;
@@ -202,16 +204,24 @@ std::vector<uint8_t> read_icon(const std::string& path) {
     return icon;
 }
 
-void read_model_archive(const YAML::Node& node, const char* arcKey, const char* bmdKey, std::string& arc, int16_t& bmd) {
-    if (!node[arcKey] || !node[bmdKey]) {
-        return;
-    }
-    arc = node[arcKey].as<std::string>();
-    const int index = node[bmdKey].as<int>();
-    if (arc.empty() || arc.size() > 10 || index < 0 || index > 0x7FFF) {
+int16_t read_resource_index(const YAML::Node& node, const std::string& arc) {
+    const int index = node.as<int>();
+    if (index < 0 || index > 0x7FFF) {
         throw std::runtime_error("Foreign item model archive " + arc + " is invalid");
     }
-    bmd = static_cast<int16_t>(index);
+    return static_cast<int16_t>(index);
+}
+
+void read_model_archive(const YAML::Node& node, const std::string& prefix, std::string& arc, int16_t& bmd, int16_t& btp) {
+    if (!node[prefix + "Arc"]) {
+        return;
+    }
+    arc = node[prefix + "Arc"].as<std::string>();
+    if (arc.empty() || arc.size() > 10) {
+        throw std::runtime_error("Foreign item model archive " + arc + " is invalid");
+    }
+    bmd = read_resource_index(node[prefix + "Bmd"], arc);
+    btp = read_resource_index(node[prefix + "Btp"], arc);
 }
 
 void load_foreign(const std::filesystem::path& plandoPath) {
@@ -230,8 +240,8 @@ void load_foreign(const std::filesystem::path& plandoPath) {
         if (node.second["Icon"]) {
             item.icon = read_icon(node.second["Icon"].as<std::string>());
         }
-        read_model_archive(node.second, "Arc", "Bmd", item.arc, item.bmd);
-        read_model_archive(node.second, "WorldArc", "WorldBmd", item.worldArc, item.worldBmd);
+        read_model_archive(node.second, "", item.arc, item.bmd, item.btp);
+        read_model_archive(node.second, "World", item.worldArc, item.worldBmd, item.worldBtp);
         if (node.second["WorldModel"]) {
             const int worldModel = node.second["WorldModel"].as<int>();
             if (worldModel <= 0 || worldModel > 0xFF) {
@@ -479,9 +489,10 @@ bool has_model_archive(const std::string& arc, int8_t& state) {
     return state > 0;
 }
 
-void set_display_archive(ItemCheckResolution* outResult, const std::string& arc, int16_t bmd) {
+void set_display_archive(ItemCheckResolution* outResult, const std::string& arc, int16_t bmd, int16_t btp) {
     std::snprintf(outResult->display_arc, sizeof(outResult->display_arc), "%s", arc.c_str());
     outResult->display_bmd = bmd;
+    outResult->display_btp = btp;
 }
 
 bool ResolveForeign(const char* checkName, bool committing, ItemCheckResolution* outResult) {
@@ -504,8 +515,8 @@ bool ResolveForeign(const char* checkName, bool committing, ItemCheckResolution*
     if (committing) {
         s_currentForeign = &item;
         if (hasModel) {
-            set_display_archive(outResult, item.arc, item.bmd);
-            item::show_item_model(kCarrierItem, item.model, item.arc.c_str(), item.bmd);
+            set_display_archive(outResult, item.arc, item.bmd, item.btp);
+            item::show_item_model(kCarrierItem, item.model, item.arc.c_str(), item.bmd, item.btp);
             outResult->display_item = kCarrierItem;
         } else {
             item::show_item_as(kCarrierItem, item.model);
@@ -516,11 +527,11 @@ bool ResolveForeign(const char* checkName, bool committing, ItemCheckResolution*
         return true;
     }
     if (has_model_archive(item.worldArc, item.worldArchiveState)) {
-        set_display_archive(outResult, item.worldArc, item.worldBmd);
+        set_display_archive(outResult, item.worldArc, item.worldBmd, item.worldBtp);
     } else if (item.worldModel != 0) {
         outResult->display_item = item.worldModel;
     } else if (item.worldArc.empty() && hasModel) {
-        set_display_archive(outResult, item.arc, item.bmd);
+        set_display_archive(outResult, item.arc, item.bmd, item.btp);
     }
     return true;
 }

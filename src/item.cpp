@@ -1765,7 +1765,7 @@ void show_item_as(u8 item_no, u8 display_no) {
     dItem_data::item_info[item_no] = dItem_data::item_info[display_no];
 }
 
-void show_item_model(u8 item_no, u8 display_no, const char* arc, s16 bmd) {
+void show_item_model(u8 item_no, u8 display_no, const char* arc, s16 bmd, s16 btp) {
     show_item_as(item_no, display_no);
     if (!s_applied) {
         return;
@@ -1777,7 +1777,7 @@ void show_item_model(u8 item_no, u8 display_no, const char* arc, s16 bmd) {
     resource.mBtkName = -1;
     resource.mBckName = -1;
     resource.mBrkName = -1;
-    resource.mBtpName = -1;
+    resource.mBtpName = btp;
     resource.mTevFrm = -1;
     resource.mBtpFrm = -1;
 }
