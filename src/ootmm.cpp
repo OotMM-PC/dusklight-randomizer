@@ -325,6 +325,8 @@ constexpr std::pair<const char*, const char*> kExportedRooms[] = {
     {"/res/Stage/F_SP104/R01_00.arc", "F_SP104_R01_00.arc"},
 };
 
+constexpr const char* kExportedChests[] = {"Dalways", "BoxC"};
+
 bool read_disc_file(const std::string& path, std::vector<uint8_t>& data) {
     DVDFileInfo info{};
     if (!DVDOpen(path.c_str(), &info)) {
@@ -387,6 +389,16 @@ std::optional<std::string> ExportItemModels(const std::filesystem::path& dir) {
                          {"tevFrm", resource.mTevFrm},
                          {"btpFrm", resource.mBtpFrm}});
     }
+    nlohmann::json chests = nlohmann::json::array();
+    for (const char* arc : kExportedChests) {
+        if (!read_disc_file(std::string("/res/Object/") + arc + ".arc", data)) {
+            return std::string("could not read ") + arc + ".arc";
+        }
+        if (!write_export(dir / "arc" / (std::string(arc) + ".arc"), data)) {
+            return std::string("could not write ") + arc + ".arc";
+        }
+        chests.push_back(arc);
+    }
     nlohmann::json stages = nlohmann::json::array();
     for (const auto& [disc, name] : kExportedRooms) {
         if (!read_disc_file(disc, data)) {
@@ -398,7 +410,7 @@ std::optional<std::string> ExportItemModels(const std::filesystem::path& dir) {
         stages.push_back(name);
     }
     std::ofstream manifest(dir / "items.json", std::ios::binary | std::ios::trunc);
-    manifest << nlohmann::json{{"items", items}, {"stages", stages}, {"missing", missing}}.dump(1) << '\n';
+    manifest << nlohmann::json{{"items", items}, {"chests", chests}, {"stages", stages}, {"missing", missing}}.dump(1) << '\n';
     manifest.close();
     if (!manifest) {
         return "could not write " + Utility::toUtf8String(dir / "items.json");
